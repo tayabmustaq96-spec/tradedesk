@@ -9,18 +9,20 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Component;
 
-/** Random-walk prices for a fixed set of NSE stocks, so paper mode works with no broker connection. */
+/**
+ * Random-walk prices so paper mode works with no broker connection. A stock starts ticking the first
+ * time anyone looks at it. The ten below start near real prices; any other stock gets a made-up but
+ * stable starting price (there is no real price without a broker login).
+ */
 @Component
 public class PriceSimulator {
 
-    /** Real NSE symbol tokens, so the same watchlist also works in live mode. */
+    /** Real NSE symbol tokens, so the default watchlist also works in live mode. */
     static final Map<Instrument, BigDecimal> STARTING_PRICES = Map.of(
             new Instrument("NSE", "SBIN-EQ", "3045"), new BigDecimal("812.40"),
             new Instrument("NSE", "RELIANCE-EQ", "2885"), new BigDecimal("1298.75"),
@@ -38,7 +40,7 @@ public class PriceSimulator {
     private static final int CANDLE_COUNT = 300;
 
     private final Random random;
-    private final Map<String, Instrument> byToken = new ConcurrentHashMap<>();
+    private final Map<String, Instrument> tracked = new ConcurrentHashMap<>();
     private final Map<String, BigDecimal> prevClose = new ConcurrentHashMap<>();
     private final Map<String, BigDecimal> ltp = new ConcurrentHashMap<>();
     private final Map<String, BigDecimal> high = new ConcurrentHashMap<>();
@@ -50,48 +52,55 @@ public class PriceSimulator {
 
     PriceSimulator(Random random) {
         this.random = random;
-        STARTING_PRICES.forEach((inst, price) -> {
-            byToken.put(inst.token(), inst);
-            prevClose.put(inst.token(), price);
-            setPrice(inst.token(), price);
-        });
+        STARTING_PRICES.keySet().forEach(this::track);
+    }
+
+    static String key(Instrument i) {
+        return i.exchange() + ":" + i.token();
+    }
+
+    /** Starts simulating the stock if it is new; returns the instrument as first registered. */
+    public Instrument track(Instrument i) {
+        String k = key(i);
+        Instrument known = tracked.putIfAbsent(k, i);
+        if (known != null) return known;
+        BigDecimal start = STARTING_PRICES.getOrDefault(i, startingPrice(k));
+        prevClose.put(k, start);
+        setPrice(i, start);
+        return i;
+    }
+
+    /** Stable per stock so a restart shows the same price: between ₹50 and ₹3,000. */
+    static BigDecimal startingPrice(String key) {
+        return round(50 + new Random(key.hashCode()).nextDouble() * 2950);
     }
 
     public void tick() {
-        ltp.forEach((token, p) -> setPrice(token, round(p.doubleValue() * (1 + random.nextGaussian() * TICK_VOLATILITY))));
+        tracked.values().forEach(i -> setPrice(i, round(ltp(i).doubleValue() * (1 + random.nextGaussian() * TICK_VOLATILITY))));
     }
 
     /** Also used by tests to move the market. */
-    void setPrice(String token, BigDecimal price) {
-        ltp.put(token, price);
-        high.merge(token, price, BigDecimal::max);
-        low.merge(token, price, BigDecimal::min);
+    void setPrice(Instrument i, BigDecimal price) {
+        String k = key(i);
+        ltp.put(k, price);
+        high.merge(k, price, BigDecimal::max);
+        low.merge(k, price, BigDecimal::min);
     }
 
-    public Optional<Instrument> find(String token) {
-        return Optional.ofNullable(byToken.get(token));
+    public BigDecimal ltp(Instrument i) {
+        return ltp.get(key(i));
     }
 
-    public BigDecimal ltp(String token) {
-        return ltp.get(token);
+    public BigDecimal prevClose(Instrument i) {
+        return prevClose.get(key(i));
     }
 
-    public BigDecimal prevClose(String token) {
-        return prevClose.get(token);
-    }
-
-    public Quote quote(Instrument inst) {
-        String t = inst.token();
-        BigDecimal last = ltp.get(t), close = prevClose.get(t);
+    public Quote quote(Instrument i) {
+        String k = key(i);
+        BigDecimal last = ltp.get(k), close = prevClose.get(k);
         BigDecimal change = last.subtract(close);
         BigDecimal pct = change.multiply(BigDecimal.valueOf(100)).divide(close, 2, RoundingMode.HALF_UP);
-        return new Quote(inst.exchange(), t, inst.symbol(), last, close, high.get(t), low.get(t), close, change, pct);
-    }
-
-    public List<Instrument> search(String query) {
-        String q = query.toUpperCase(Locale.ROOT);
-        return byToken.values().stream().filter(i -> i.symbol().contains(q)).sorted(
-                (a, b) -> a.symbol().compareTo(b.symbol())).toList();
+        return new Quote(i.exchange(), i.token(), i.symbol(), last, close, high.get(k), low.get(k), close, change, pct);
     }
 
     /**
@@ -99,12 +108,12 @@ public class PriceSimulator {
      * shortcut: history is re-derived from the current price on each call, so older candles shift slightly
      * as the price moves; store generated history if a stable chart matters.
      */
-    public List<Candle> candles(String token, Interval interval) {
-        Random r = new Random(token.hashCode() * 31L + interval.ordinal());
-        double vol = 0.0015 * Math.sqrt(interval.seconds / 60.0);
+    public List<Candle> candles(Instrument inst, Interval interval) {
+        Random r = new Random(key(inst).hashCode() * 31L + interval.ordinal());
+        double vol = Math.min(0.02, 0.001 * Math.sqrt(interval.seconds / 60.0)); // at most ~2% per candle
         long now = Instant.now().getEpochSecond();
         long lastStart = now - now % interval.seconds;
-        double close = ltp.get(token).doubleValue();
+        double close = ltp(inst).doubleValue();
         List<Candle> out = new ArrayList<>(CANDLE_COUNT);
         for (int i = 0; i < CANDLE_COUNT; i++) {
             double open = close / (1 + r.nextGaussian() * vol);

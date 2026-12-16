@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.tradedesk.AppProperties;
 import com.tradedesk.auth.UserSession;
 import com.tradedesk.broker.BrokerException;
+import com.tradedesk.broker.Instrument;
+import com.tradedesk.broker.InstrumentCatalog;
 import com.tradedesk.broker.Mode;
 import com.tradedesk.broker.OrderRequest;
 import com.tradedesk.broker.OrderType;
@@ -18,7 +20,7 @@ import org.junit.jupiter.api.Test;
 
 class PaperBrokerTest {
 
-    static final String SBIN = "3045";
+    static final Instrument SBIN = new Instrument("NSE", "SBIN-EQ", "3045");
     final UserSession user = new UserSession("s1", Mode.PAPER, "DEMO", "Paper", null, null, null);
     PriceSimulator prices;
     PaperBroker broker;
@@ -27,11 +29,11 @@ class PaperBrokerTest {
     void setUp() {
         prices = new PriceSimulator(new Random(1));
         prices.setPrice(SBIN, new BigDecimal("800.00"));
-        broker = new PaperBroker(prices, new AppProperties(false, new BigDecimal("100000"), false));
+        broker = new PaperBroker(prices, new InstrumentCatalog(tools.jackson.databind.json.JsonMapper.builder().build(), "unused"), new AppProperties(false, new BigDecimal("100000"), false));
     }
 
     OrderRequest order(Side side, OrderType type, ProductType product, long qty, String price, String trigger) {
-        return new OrderRequest("NSE", "SBIN-EQ", SBIN, side, type, product, qty,
+        return new OrderRequest("NSE", "SBIN-EQ", "3045", side, type, product, qty,
                 price == null ? null : new BigDecimal(price), trigger == null ? null : new BigDecimal(trigger));
     }
 
@@ -113,5 +115,11 @@ class PaperBrokerTest {
         assertThat(candles).hasSize(300);
         assertThat(candles.get(299).close()).isEqualByComparingTo("800.00");
         assertThat(candles).allMatch(c -> c.high().compareTo(c.low()) >= 0);
+    }
+
+    @Test
+    void unknownStockIsRefusedWhileStockListIsNotLoaded() {
+        assertThatThrownBy(() -> broker.placeOrder(user, new OrderRequest("NSE", "XYZ-EQ", "999999", Side.BUY,
+                OrderType.MARKET, ProductType.DELIVERY, 1, null, null))).hasMessageContaining("still loading");
     }
 }

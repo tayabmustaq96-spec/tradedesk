@@ -8,6 +8,7 @@ import com.tradedesk.broker.Candle;
 import com.tradedesk.broker.Funds;
 import com.tradedesk.broker.Holding;
 import com.tradedesk.broker.Instrument;
+import com.tradedesk.broker.InstrumentCatalog;
 import com.tradedesk.broker.Interval;
 import com.tradedesk.broker.Mode;
 import com.tradedesk.broker.ModifyRequest;
@@ -28,6 +29,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -47,12 +49,14 @@ public class PaperBroker implements Broker {
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private final PriceSimulator prices;
+    private final InstrumentCatalog catalog;
     private final BigDecimal startingCash;
     private final Map<String, Account> accounts = new ConcurrentHashMap<>();
     private final AtomicLong ids = new AtomicLong(1000);
 
-    public PaperBroker(PriceSimulator prices, AppProperties props) {
+    public PaperBroker(PriceSimulator prices, InstrumentCatalog catalog, AppProperties props) {
         this.prices = prices;
+        this.catalog = catalog;
         this.startingCash = props.paperStartingCash();
     }
 
@@ -99,13 +103,13 @@ public class PaperBroker implements Broker {
         Account a = account(s);
         synchronized (a) {
             List<Holding> out = new ArrayList<>();
-            a.holdings.forEach((token, lot) -> {
+            a.holdings.values().forEach(lot -> {
                 Instrument i = lot.instrument;
-                BigDecimal ltp = prices.ltp(token);
+                BigDecimal ltp = prices.ltp(i);
                 BigDecimal pnl = ltp.subtract(lot.avg).multiply(BigDecimal.valueOf(lot.qty)).setScale(2, RoundingMode.HALF_UP);
                 BigDecimal pct = ltp.subtract(lot.avg).multiply(HUNDRED).divide(lot.avg, 2, RoundingMode.HALF_UP);
-                out.add(new Holding(i.symbol(), i.exchange(), token, "", lot.qty, money(lot.avg), ltp,
-                        prices.prevClose(token), pnl, pct));
+                out.add(new Holding(i.symbol(), i.exchange(), i.token(), "", lot.qty, money(lot.avg), ltp,
+                        prices.prevClose(i), pnl, pct));
             });
             return out;
         }
@@ -121,14 +125,14 @@ public class PaperBroker implements Broker {
 
     private List<Position> positionsOf(Account a) {
         List<Position> out = new ArrayList<>();
-        a.intraday.forEach((token, g) -> {
-            BigDecimal ltp = prices.ltp(token);
+        a.intraday.values().forEach(g -> {
+            BigDecimal ltp = prices.ltp(g.instrument);
             BigDecimal buyAvg = avg(g.buyValue, g.buyQty), sellAvg = avg(g.sellValue, g.sellQty);
             long net = g.buyQty - g.sellQty;
             BigDecimal realised = sellAvg.subtract(buyAvg).multiply(BigDecimal.valueOf(Math.min(g.buyQty, g.sellQty)));
             BigDecimal unrealised = net > 0 ? ltp.subtract(buyAvg).multiply(BigDecimal.valueOf(net))
                     : net < 0 ? sellAvg.subtract(ltp).multiply(BigDecimal.valueOf(-net)) : BigDecimal.ZERO;
-            out.add(new Position(g.instrument.symbol(), g.instrument.exchange(), token, ProductType.INTRADAY.name(),
+            out.add(new Position(g.instrument.symbol(), g.instrument.exchange(), g.instrument.token(), ProductType.INTRADAY.name(),
                     net, g.buyQty, g.sellQty, money(buyAvg), money(sellAvg), ltp, money(realised), money(unrealised),
                     money(realised.add(unrealised))));
         });
@@ -153,8 +157,7 @@ public class PaperBroker implements Broker {
 
     @Override
     public String placeOrder(UserSession s, OrderRequest r) {
-        Instrument inst = prices.find(r.token()).orElseThrow(
-                () -> new BrokerException("Paper mode supports only the built-in watchlist symbols"));
+        Instrument inst = resolve(r.exchange(), r.token());
         Account a = account(s);
         synchronized (a) {
             PaperOrder o = new PaperOrder("P" + ids.incrementAndGet(), inst, r.side(), r.orderType(), r.product(),
@@ -199,19 +202,34 @@ public class PaperBroker implements Broker {
 
     @Override
     public List<Quote> quotes(UserSession s, List<Instrument> instruments) {
-        return instruments.stream().map(i -> prices.find(i.token())).flatMap(java.util.Optional::stream)
+        return instruments.stream().map(i -> lookup(i.exchange(), i.token())).flatMap(Optional::stream)
                 .map(prices::quote).toList();
     }
 
     @Override
     public List<Candle> candles(UserSession s, String exchange, String token, Interval interval) {
-        if (prices.find(token).isEmpty()) throw new BrokerException("Paper mode has no chart for token " + token);
-        return prices.candles(token, interval);
+        return prices.candles(resolve(exchange, token), interval);
     }
 
     @Override
     public List<Instrument> search(UserSession s, String exchange, String query) {
-        return prices.search(query);
+        if (catalog.isLoaded()) return catalog.search(query);
+        String q = query.trim().toUpperCase(java.util.Locale.ROOT);
+        return PriceSimulator.STARTING_PRICES.keySet().stream().filter(i -> i.symbol().contains(q)).toList();
+    }
+
+    /** Any listed NSE/BSE stock can be paper traded; it starts ticking on first use. */
+    private Optional<Instrument> lookup(String exchange, String token) {
+        return catalog.find(exchange, token)
+                .or(() -> PriceSimulator.STARTING_PRICES.keySet().stream()
+                        .filter(i -> i.exchange().equals(exchange) && i.token().equals(token)).findFirst())
+                .map(prices::track);
+    }
+
+    private Instrument resolve(String exchange, String token) {
+        return lookup(exchange, token).orElseThrow(() -> new BrokerException(catalog.isLoaded()
+                ? "Unknown stock " + exchange + ":" + token
+                : "The stock list is still loading, try again in a few seconds"));
     }
 
     // ---- order engine (callers hold the account lock) ----
@@ -219,12 +237,13 @@ public class PaperBroker implements Broker {
     /** Returns why the order cannot be accepted, or null. Mirrors a broker's risk check. */
     private String precheck(Account a, PaperOrder o) {
         if (o.side == Side.BUY) {
-            BigDecimal est = o.type.needsPrice() ? o.price : prices.ltp(o.instrument.token());
+            BigDecimal est = o.type.needsPrice() ? o.price : prices.ltp(o.instrument);
             BigDecimal cost = est.multiply(BigDecimal.valueOf(o.qty));
             if (cost.compareTo(a.cash) > 0)
                 return "Insufficient funds: need " + money(cost) + ", available " + money(a.cash);
         } else if (o.product == ProductType.DELIVERY) {
-            long held = a.holdings.containsKey(o.instrument.token()) ? a.holdings.get(o.instrument.token()).qty : 0;
+            Lot lot = a.holdings.get(PriceSimulator.key(o.instrument));
+            long held = lot == null ? 0 : lot.qty;
             long pendingSells = a.orders.stream().filter(x -> x != o && x.isWorking() && x.side == Side.SELL
                     && x.product == ProductType.DELIVERY && x.instrument.equals(o.instrument)).mapToLong(x -> x.qty).sum();
             if (o.qty > held - pendingSells)
@@ -235,7 +254,7 @@ public class PaperBroker implements Broker {
     }
 
     private void tryFill(Account a, PaperOrder o) {
-        BigDecimal ltp = prices.ltp(o.instrument.token());
+        BigDecimal ltp = prices.ltp(o.instrument);
         boolean buy = o.side == Side.BUY;
         if (TRIGGER_PENDING.equals(o.status)) {
             if (buy ? ltp.compareTo(o.trigger) < 0 : ltp.compareTo(o.trigger) > 0) return;
@@ -249,7 +268,7 @@ public class PaperBroker implements Broker {
     }
 
     private void execute(Account a, PaperOrder o, BigDecimal price) {
-        String token = o.instrument.token();
+        String token = PriceSimulator.key(o.instrument); // holdings and positions are keyed by exchange:token
         BigDecimal value = price.multiply(BigDecimal.valueOf(o.qty));
         if (o.side == Side.BUY && value.compareTo(a.cash) > 0) {
             o.reject("Insufficient funds at fill time");

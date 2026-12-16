@@ -7,6 +7,7 @@ import com.tradedesk.broker.Candle;
 import com.tradedesk.broker.Funds;
 import com.tradedesk.broker.Holding;
 import com.tradedesk.broker.Instrument;
+import com.tradedesk.broker.InstrumentCatalog;
 import com.tradedesk.broker.Interval;
 import com.tradedesk.broker.Mode;
 import com.tradedesk.broker.ModifyRequest;
@@ -42,8 +43,10 @@ public class AngelBroker implements Broker {
     private final AngelClient angel;
     private final StringRedisTemplate redis;
     private final JsonMapper json;
+    private final InstrumentCatalog catalog;
 
-    public AngelBroker(AngelClient angel, StringRedisTemplate redis, JsonMapper json) {
+    public AngelBroker(AngelClient angel, StringRedisTemplate redis, JsonMapper json, InstrumentCatalog catalog) {
+        this.catalog = catalog;
         this.angel = angel;
         this.redis = redis;
         this.json = json;
@@ -170,6 +173,7 @@ public class AngelBroker implements Broker {
 
     @Override
     public List<Instrument> search(UserSession s, String exchange, String query) {
+        if (catalog.isLoaded()) return catalog.search(query); // local list: instant and no rate limit
         JsonNode data = angel.post(BASE + "/order/v1/searchScrip", Map.of("exchange", exchange, "searchscrip", query),
                 s.jwtToken());
         return AngelMapper.list(data, AngelMapper::instrument).stream().limit(25).toList();

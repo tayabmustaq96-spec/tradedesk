@@ -71,5 +71,8 @@ export const api = {
 }
 
 const inr = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+/** NSE and BSE can reuse a token number, so prices are keyed by both. */
+export const keyOf = (i: { exchange: string; token: string }) => i.exchange + ':' + i.token
+
 export const money = (n: number | null | undefined) => (n == null ? '—' : inr.format(n))
 export const pnlClass = (n: number) => (n > 0 ? 'up' : n < 0 ? 'down' : '')

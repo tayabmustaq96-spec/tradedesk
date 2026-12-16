@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, money, pnlClass, type Instrument, type Quote } from './api'
+import { api, keyOf, money, pnlClass, type Instrument, type Quote } from './api'
 
 type Props = {
   list: Instrument[]
@@ -40,7 +40,7 @@ export default function Watchlist({ list, quotes, selected, onSelect, onAdd, onR
       </div>
       <ul className="rows">
         {list.map((i) => {
-          const quote = quotes[i.token]
+          const quote = quotes[keyOf(i)]
           const active = i.token === selected.token && i.exchange === selected.exchange
           return (
             <li key={i.exchange + i.token} className={active ? 'active' : ''}>

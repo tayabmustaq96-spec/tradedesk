@@ -7,7 +7,7 @@ A stock trading terminal for the Indian market (NSE), connected to **Angel One S
 ## Features
 
 - Login with Angel One client code, PIN and TOTP (live), or paper mode
-- Watchlist with live prices and symbol search
+- Watchlist with live prices; search across all ~20,000 NSE and BSE stocks
 - Candlestick + volume chart (1m, 5m, 15m, 1h, 1D) that updates with each price
 - Order form: market, limit, stop-loss limit, stop-loss market; delivery (CNC) or intraday (MIS)
 - Order book with modify and cancel, trade book
@@ -31,6 +31,7 @@ Design decisions worth knowing:
 - **Angel tokens stay on the server.** The browser holds only a random session id in an `HttpOnly`, `SameSite=Strict` cookie; the Angel JWT lives in Redis. PIN and TOTP are passed straight to Angel and never stored or logged.
 - **Sessions in Redis**, so restarting the backend (or running two instances) does not log users out.
 - **Real money is behind a switch.** `LIVE_ORDERS_ENABLED=false` by default: in live mode you see your real data, but placing, changing and cancelling orders is refused until you turn it on. The UI also asks for confirmation before each live order.
+- **Full stock list without an API call per search.** Angel One's public scrip master (40 MB, ~170,000 instruments) is streamed at startup and every morning, filtered down to NSE/BSE stocks and kept in memory. Search is instant, works in both modes and does not use up Angel's rate limit.
 - **Candle cache.** Angel strictly rate-limits historical data, so candles are cached in Redis for 30 seconds.
 - **Money is `BigDecimal`** on the backend, never `double`.
 - **Paper order engine.** Market orders fill at the last price; limit and stop-loss orders fill when the simulated price crosses them, checked every second. Funds and holdings are checked before an order is accepted, like a broker's risk check.
@@ -69,5 +70,6 @@ Covers the paper order engine (market, limit, stop-loss fills, funds and holding
 
 - Prices refresh by polling every 1.5–3 s, not Angel's WebSocket stream.
 - Paper accounts live in memory and reset when the backend restarts.
+- In paper mode, only the 10 default stocks start near their real price; any other stock gets a made-up (but stable) starting price, since real prices need a broker login.
 - Equity (NSE/BSE cash) only; no F&O, GTT or bracket orders.
 - An expired Angel session sends you back to login rather than refreshing the token.

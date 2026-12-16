@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { api, money, type Instrument, type Me, type Quote } from './api'
+import { api, keyOf, money, type Instrument, type Me, type Quote } from './api'
 import Chart from './Chart'
 import OrderTicket from './OrderTicket'
 import Panels from './Panels'
@@ -25,9 +25,9 @@ export default function Terminal({ me, onLogout }: { me: Me; onLogout: () => voi
 
   const watched = useMemo(() => (list.some((i) => same(i, selected)) ? list : [...list, selected]).slice(0, 50), [list, selected])
   const { data: quoteList = [] } = usePoll(() => api.quotes(watched), me.mode === 'PAPER' ? 1500 : 3000, [watched])
-  const quotes = useMemo(() => Object.fromEntries(quoteList.map((q) => [q.token, q])) as Record<string, Quote>, [quoteList])
+  const quotes = useMemo(() => Object.fromEntries(quoteList.map((q) => [keyOf(q), q])) as Record<string, Quote>, [quoteList])
   const { data: funds } = usePoll(api.funds, 10000, [version])
-  const ltp = quotes[selected.token]?.ltp
+  const ltp = quotes[keyOf(selected)]?.ltp
 
   return (
     <div className="terminal">
@@ -44,7 +44,7 @@ export default function Terminal({ me, onLogout }: { me: Me; onLogout: () => voi
         onRemove={(i) => setList((l) => l.filter((x) => !same(x, i)))} />
       <main>
         <Chart instrument={selected} ltp={ltp} />
-        <OrderTicket key={selected.token} me={me} instrument={selected} ltp={ltp} onPlaced={() => setVersion((v) => v + 1)} />
+        <OrderTicket key={keyOf(selected)} me={me} instrument={selected} ltp={ltp} onPlaced={() => setVersion((v) => v + 1)} />
       </main>
       <Panels version={version} onChange={() => setVersion((v) => v + 1)} />
     </div>
