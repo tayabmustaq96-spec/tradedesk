@@ -7,7 +7,7 @@ A stock trading terminal for the Indian market (NSE), connected to **Angel One S
 ## Features
 
 - Login with Angel One client code, PIN and TOTP (live), or paper mode
-- Watchlist with live prices; search across all ~20,000 NSE and BSE stocks
+- Watchlist with live prices; search across all ~11,000 NSE and BSE stocks
 - Candlestick + volume chart (1m, 5m, 15m, 1h, 1D) that updates with each price
 - Order form: market, limit, stop-loss limit, stop-loss market; delivery (CNC) or intraday (MIS)
 - Order book with modify and cancel, trade book
