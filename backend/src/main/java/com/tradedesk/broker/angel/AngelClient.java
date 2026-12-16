@@ -1,0 +1,79 @@
+package com.tradedesk.broker.angel;
+
+import com.tradedesk.broker.BrokerException;
+import com.tradedesk.broker.SessionExpiredException;
+import java.util.List;
+import java.util.Set;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.NullNode;
+
+/** Thin HTTP layer over Angel One SmartAPI: adds headers, unwraps {status, message, errorcode, data}. */
+@Component
+public class AngelClient {
+
+    // Angel's "invalid / expired token" error codes
+    private static final Set<String> TOKEN_ERRORS = Set.of("AG8001", "AG8002", "AG8003");
+
+    private final RestClient http;
+    private final AngelProperties props;
+
+    public AngelClient(RestClient.Builder builder, AngelProperties props) {
+        this.props = props;
+        this.http = builder.baseUrl(props.baseUrl()).defaultHeaders(h -> {
+            h.setContentType(MediaType.APPLICATION_JSON);
+            h.setAccept(List.of(MediaType.APPLICATION_JSON));
+            h.set("X-UserType", "USER");
+            h.set("X-SourceID", "WEB");
+            h.set("X-ClientLocalIP", props.clientLocalIp());
+            h.set("X-ClientPublicIP", props.clientPublicIp());
+            h.set("X-MACAddress", props.macAddress());
+            h.set("X-PrivateKey", props.apiKey());
+        }).build();
+    }
+
+    /** Returns the "data" field; NullNode when Angel sends none (e.g. an empty order book). */
+    public JsonNode post(String path, Object body, String jwt) {
+        requireApiKey();
+        try {
+            var req = http.post().uri(path).body(body);
+            if (jwt != null) req = req.header("Authorization", "Bearer " + jwt);
+            return unwrap(req.retrieve().onStatus(HttpStatusCode::isError, (q, r) -> {}).body(JsonNode.class));
+        } catch (RestClientException | JacksonException e) {
+            throw new BrokerException("Angel One is unreachable or sent an unreadable reply: " + e.getMessage());
+        }
+    }
+
+    public JsonNode get(String path, String jwt) {
+        requireApiKey();
+        try {
+            return unwrap(http.get().uri(path).header("Authorization", "Bearer " + jwt).retrieve()
+                    .onStatus(HttpStatusCode::isError, (q, r) -> {}).body(JsonNode.class));
+        } catch (RestClientException | JacksonException e) {
+            throw new BrokerException("Angel One is unreachable or sent an unreadable reply: " + e.getMessage());
+        }
+    }
+
+    static JsonNode unwrap(JsonNode res) {
+        if (res == null) throw new BrokerException("Empty reply from Angel One");
+        if (!res.path("status").asBoolean(false)) {
+            String code = AngelMapper.str(res, "errorcode");
+            String msg = AngelMapper.str(res, "message");
+            if (TOKEN_ERRORS.contains(code)) throw new SessionExpiredException("Angel session expired, log in again");
+            throw new BrokerException("Angel One: " + (msg.isEmpty() ? "request failed" : msg)
+                    + (code.isEmpty() ? "" : " (" + code + ")"));
+        }
+        JsonNode data = res.get("data");
+        return data == null ? NullNode.getInstance() : data;
+    }
+
+    private void requireApiKey() {
+        if (props.apiKey() == null || props.apiKey().isBlank())
+            throw new BrokerException("ANGEL_API_KEY is not set in backend/.env");
+    }
+}

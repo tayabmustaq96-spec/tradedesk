@@ -1,0 +1,94 @@
+:root {
+  --bg: #0b0f14; --panel: #0f1419; --line: #1f2731; --text: #d6dde6; --muted: #7d8794;
+  --up: #26a69a; --down: #ef5350; --accent: #4c8dff; --warn: #f0b429;
+  color-scheme: dark;
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text); background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { background: #19212b; border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: #3a4552; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input, select { background: #0b0f14; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; width: 100%; }
+label { display: grid; gap: 4px; color: var(--muted); }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel); }
+tfoot td { font-weight: 600; }
+td input { width: 90px; padding: 3px 6px; }
+
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.mono { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+.up { color: var(--up); }
+.down { color: var(--down); }
+.error { color: var(--down); margin: 4px 0; }
+.ok { color: var(--up); margin: 4px 0; }
+.warn { color: var(--warn); margin: 0; }
+.center { min-height: 100vh; display: grid; place-items: center; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 24px; }
+
+.login { width: 360px; display: grid; gap: 14px; }
+.login h1 { margin: 0; font-size: 22px; }
+.primary { background: var(--accent); border-color: var(--accent); color: #fff; padding: 8px; font-weight: 600; }
+.primary.buy { background: var(--up); border-color: var(--up); }
+.primary.sell { background: var(--down); border-color: var(--down); }
+
+.seg { display: flex; gap: 2px; background: #0b0f14; border: 1px solid var(--line); border-radius: 6px; padding: 2px; }
+.seg button { flex: 1; border: 0; background: transparent; color: var(--muted); }
+.seg button.on { background: #222c38; color: var(--text); }
+.seg button.on.buy { background: var(--up); color: #fff; }
+.seg button.on.sell { background: var(--down); color: #fff; }
+.seg.small button { padding: 2px 8px; font-size: 12px; }
+
+.badge { padding: 1px 8px; border-radius: 10px; font-size: 11px; background: #222c38; text-transform: uppercase; }
+.badge.live { background: #5c1d1d; color: #ffb4b4; }
+.badge.paper { background: #1d3a5c; color: #b4d4ff; }
+.badge.complete { background: #12392f; color: #7fe0c4; }
+.badge.rejected, .badge.cancelled { background: #3d1a1a; color: #ff9c9c; }
+.badge.open, .badge.trigger-pending { background: #3d3214; color: #ffd98a; }
+
+.terminal {
+  height: 100vh; display: grid; grid-template-columns: 260px 1fr; grid-template-rows: 44px minmax(320px, 1fr) 38%;
+  grid-template-areas: "head head" "watch main" "watch panels";
+}
+.terminal header { grid-area: head; display: flex; align-items: center; gap: 12px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.brand { font-size: 15px; }
+.spacer { flex: 1; }
+
+.watchlist { grid-area: watch; border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+.search { position: relative; padding: 8px; border-bottom: 1px solid var(--line); }
+.results { position: absolute; left: 8px; right: 8px; top: 44px; z-index: 5; list-style: none; margin: 0; padding: 4px; background: #151c24; border: 1px solid var(--line); border-radius: 6px; max-height: 300px; overflow: auto; }
+.results button { width: 100%; text-align: left; border: 0; background: transparent; }
+.results button:hover { background: #222c38; }
+.rows { list-style: none; margin: 0; padding: 0; overflow: auto; }
+.rows li { display: flex; border-bottom: 1px solid var(--line); }
+.rows li.active { background: #16202b; box-shadow: inset 2px 0 var(--accent); }
+.rows .row { flex: 1; display: flex; justify-content: space-between; border: 0; background: transparent; border-radius: 0; padding: 9px 10px; font-variant-numeric: tabular-nums; }
+.rows .x { border: 0; background: transparent; color: var(--muted); visibility: hidden; }
+.rows li:hover .x, .rows .x:focus-visible { visibility: visible; }
+
+main { grid-area: main; display: grid; grid-template-columns: 1fr 280px; min-height: 0; }
+.chart { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.chart-bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.chart-box { flex: 1; min-height: 0; }
+.ticket { border-left: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--panel); overflow: auto; }
+.ticket.buy { border-top: 3px solid var(--up); }
+.ticket.sell { border-top: 3px solid var(--down); }
+
+.panels { grid-area: panels; border-top: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+.tabs { display: flex; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid var(--line); }
+.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); }
+.tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.panel-body { overflow: auto; padding: 0 8px 8px; flex: 1; }
+.actions { display: flex; gap: 4px; justify-content: flex-end; }
+.stats { display: flex; gap: 28px; padding: 10px 4px; }
+.stats div { display: grid; }
+.kv { display: grid; grid-template-columns: 180px 1fr; gap: 8px 16px; padding: 12px 4px; margin: 0; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }
+tr.editing td { background: #16202b; }

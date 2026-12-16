@@ -1,0 +1,7 @@
+# Secrets: Angel API key and settings live here, never commit them
+.env
+backend/.env
+.DS_Store
+.idea/
+*.iml
+.vscode/
