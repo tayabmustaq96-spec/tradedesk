@@ -44,6 +44,7 @@ public class AngelBroker implements Broker {
     private final StringRedisTemplate redis;
     private final JsonMapper json;
     private final InstrumentCatalog catalog;
+    private final ShortCache<JsonNode> cache = new ShortCache<>(java.time.Clock.systemUTC());
 
     public AngelBroker(AngelClient angel, StringRedisTemplate redis, JsonMapper json, InstrumentCatalog catalog) {
         this.catalog = catalog;
@@ -69,32 +70,32 @@ public class AngelBroker implements Broker {
 
     @Override
     public Profile profile(UserSession s) {
-        return AngelMapper.profile(angel.get(BASE + "/user/v1/getProfile", s.jwtToken()));
+        return AngelMapper.profile(account(s, "/user/v1/getProfile", Duration.ofMinutes(1)));
     }
 
     @Override
     public Funds funds(UserSession s) {
-        return AngelMapper.funds(angel.get(BASE + "/user/v1/getRMS", s.jwtToken()));
+        return AngelMapper.funds(account(s, "/user/v1/getRMS", Duration.ofSeconds(3)));
     }
 
     @Override
     public List<Holding> holdings(UserSession s) {
-        return AngelMapper.list(angel.get(BASE + "/portfolio/v1/getHolding", s.jwtToken()), AngelMapper::holding);
+        return AngelMapper.list(account(s, "/portfolio/v1/getHolding", Duration.ofSeconds(3)), AngelMapper::holding);
     }
 
     @Override
     public List<Position> positions(UserSession s) {
-        return AngelMapper.list(angel.get(BASE + "/order/v1/getPosition", s.jwtToken()), AngelMapper::position);
+        return AngelMapper.list(account(s, "/order/v1/getPosition", Duration.ofSeconds(2)), AngelMapper::position);
     }
 
     @Override
     public List<Order> orders(UserSession s) {
-        return AngelMapper.list(angel.get(BASE + "/order/v1/getOrderBook", s.jwtToken()), AngelMapper::order);
+        return AngelMapper.list(account(s, "/order/v1/getOrderBook", Duration.ofSeconds(2)), AngelMapper::order);
     }
 
     @Override
     public List<Trade> trades(UserSession s) {
-        return AngelMapper.list(angel.get(BASE + "/order/v1/getTradeBook", s.jwtToken()), AngelMapper::trade);
+        return AngelMapper.list(account(s, "/order/v1/getTradeBook", Duration.ofSeconds(3)), AngelMapper::trade);
     }
 
     @Override
@@ -113,7 +114,13 @@ public class AngelBroker implements Broker {
         body.put("squareoff", "0");
         body.put("stoploss", "0");
         body.put("quantity", String.valueOf(r.quantity()));
-        String id = AngelMapper.str(angel.post(BASE + "/order/v1/placeOrder", body, s.jwtToken()), "orderid");
+        JsonNode placed;
+        try {
+            placed = angel.post(BASE + "/order/v1/placeOrder", body, s.jwtToken());
+        } finally {
+            accountChanged(s);
+        }
+        String id = AngelMapper.str(placed, "orderid");
         if (id.isEmpty()) throw new BrokerException("Angel One accepted the request but returned no order id");
         return id;
     }
@@ -135,14 +142,32 @@ public class AngelBroker implements Broker {
         body.put("tradingsymbol", o.symbol());
         body.put("symboltoken", o.token());
         body.put("exchange", o.exchange());
-        angel.post(BASE + "/order/v1/modifyOrder", body, s.jwtToken());
+        try {
+            angel.post(BASE + "/order/v1/modifyOrder", body, s.jwtToken());
+        } finally {
+            accountChanged(s);
+        }
     }
 
     @Override
     public void cancelOrder(UserSession s, String orderId) {
         String variety = orders(s).stream().filter(x -> x.orderId().equals(orderId)).map(Order::variety)
                 .findFirst().orElse("NORMAL");
-        angel.post(BASE + "/order/v1/cancelOrder", Map.of("variety", variety, "orderid", orderId), s.jwtToken());
+        try {
+            angel.post(BASE + "/order/v1/cancelOrder", Map.of("variety", variety, "orderid", orderId), s.jwtToken());
+        } finally {
+            accountChanged(s);
+        }
+    }
+
+    /** Account reads go through a short per-user cache to stay under Angel's per-second limits. */
+    private JsonNode account(UserSession s, String path, Duration ttl) {
+        return cache.get(s.clientCode() + "|" + path, ttl, () -> angel.get(BASE + path, s.jwtToken()));
+    }
+
+    /** After an order action, show fresh data on the next read. */
+    private void accountChanged(UserSession s) {
+        cache.evictPrefix(s.clientCode() + "|");
     }
 
     @Override

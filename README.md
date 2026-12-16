@@ -32,6 +32,7 @@ Design decisions worth knowing:
 - **Sessions in Redis**, so restarting the backend (or running two instances) does not log users out.
 - **Real money is behind a switch.** `LIVE_ORDERS_ENABLED=false` by default: in live mode you see your real data, but placing, changing and cancelling orders is refused until you turn it on. The UI also asks for confirmation before each live order.
 - **Full stock list without an API call per search.** Angel One's public scrip master (40 MB, ~170,000 instruments) is streamed at startup and every morning, filtered down to NSE/BSE stocks and kept in memory. Search is instant, works in both modes and does not use up Angel's rate limit.
+- **Staying under Angel's rate limits.** Angel allows about one call per second per account for the order book, positions and holdings. Account reads are kept for 2–3 seconds per user and shared, so polling panels and duplicate requests cost one call; if Angel still answers "exceeding access rate", the last good data is shown. Any order action clears the cache so changes appear at once.
 - **Candle cache.** Angel strictly rate-limits historical data, so candles are cached in Redis for 30 seconds.
 - **Money is `BigDecimal`** on the backend, never `double`.
 - **Paper order engine.** Market orders fill at the last price; limit and stop-loss orders fill when the simulated price crosses them, checked every second. Funds and holdings are checked before an order is accepted, like a broker's risk check.
