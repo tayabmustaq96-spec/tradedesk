@@ -58,6 +58,8 @@ td input { width: 90px; padding: 3px 6px; }
 }
 .terminal header { grid-area: head; display: flex; align-items: center; gap: 12px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .brand { font-size: 15px; }
+.demo-note { color: var(--warn); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font-size: inherit; }
 .spacer { flex: 1; }
 
 .watchlist { grid-area: watch; border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }

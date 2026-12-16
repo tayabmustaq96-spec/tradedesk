@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { api, type Me, type Mode } from './api'
 
 export default function Login({ onLogin }: { onLogin: (me: Me) => void }) {
-  const [mode, setMode] = useState<Mode>('PAPER')
+  // the demo banner's "log in with Angel One" link opens this screen on the live tab
+  const [mode, setMode] = useState<Mode>(() => (sessionStorage.getItem('loginMode') === 'LIVE' ? 'LIVE' : 'PAPER'))
   const [clientCode, setClientCode] = useState('')
   const [pin, setPin] = useState('')
   const [totp, setTotp] = useState('')

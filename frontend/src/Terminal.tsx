@@ -34,6 +34,12 @@ export default function Terminal({ me, onLogout }: { me: Me; onLogout: () => voi
       <header>
         <strong className="brand">TradeDesk</strong>
         <span className={'badge ' + (me.mode === 'LIVE' ? 'live' : 'paper')}>{me.mode === 'LIVE' ? 'LIVE · Angel One' : 'PAPER'}</span>
+        {me.mode === 'PAPER' && (
+          <span className="demo-note" role="note">
+            Demo simulator: prices and charts are not actual market data. For real market data,{' '}
+            <button className="link" onClick={() => { sessionStorage.setItem('loginMode', 'LIVE'); onLogout() }}>log in with your Angel One ID</button>.
+          </span>
+        )}
         <span className="spacer" />
         <span className="muted">Available</span> <strong>₹{money(funds?.availableCash)}</strong>
         <span className="muted">{me.name} ({me.clientCode})</span>
