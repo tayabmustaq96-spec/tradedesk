@@ -35,6 +35,9 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       REDIS_HOST: redis
       COOKIE_SECURE: "true"
+      SCRIP_MASTER_FILE: /data/scrip-master.json
+    # deploy/upload-stock-list.sh puts Angel's stock list here when the server cannot download it
+    volumes: ["./data:/data:ro"]
     mem_limit: 768m
     depends_on:
       postgres: { condition: service_healthy }

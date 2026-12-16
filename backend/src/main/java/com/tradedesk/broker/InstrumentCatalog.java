@@ -44,12 +44,15 @@ public class InstrumentCatalog {
 
     private final JsonMapper json;
     private final String url;
+    private final String fallbackFile;
     private volatile List<Entry> entries = List.of();
     private volatile Map<String, Instrument> byKey = Map.of();
 
-    public InstrumentCatalog(JsonMapper json, @Value("${angel.scrip-master-url}") String url) {
+    public InstrumentCatalog(JsonMapper json, @Value("${angel.scrip-master-url}") String url,
+            @Value("${angel.scrip-master-file:}") String fallbackFile) {
         this.json = json;
         this.url = url;
+        this.fallbackFile = fallbackFile;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -71,9 +74,24 @@ public class InstrumentCatalog {
             }
             log.info("Loaded {} NSE/BSE stocks from Angel One scrip master", entries.size());
         } catch (IOException | RuntimeException e) {
-            log.warn("Could not load the stock list ({}); search falls back to a smaller list", e.getMessage());
+            log.warn("Could not download the stock list ({})", e.getMessage());
+            loadFallbackFile();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    /** For servers Angel One blocks: a copy of the scrip master uploaded from a machine that can reach it. */
+    void loadFallbackFile() {
+        if (fallbackFile == null || fallbackFile.isBlank()) {
+            log.warn("No SCRIP_MASTER_FILE set; search falls back to a smaller list");
+            return;
+        }
+        try (InputStream in = java.nio.file.Files.newInputStream(java.nio.file.Path.of(fallbackFile))) {
+            load(in);
+            log.info("Loaded {} NSE/BSE stocks from {}", entries.size(), fallbackFile);
+        } catch (IOException | RuntimeException e) {
+            log.warn("Could not read {} ({}); search falls back to a smaller list", fallbackFile, e.getMessage());
         }
     }
 

@@ -26,7 +26,7 @@ class InstrumentCatalogTest {
 
     @BeforeEach
     void setUp() {
-        catalog = new InstrumentCatalog(JsonMapper.builder().build(), "unused");
+        catalog = new InstrumentCatalog(JsonMapper.builder().build(), "unused", "");
         catalog.load(new ByteArrayInputStream(MASTER.getBytes(StandardCharsets.UTF_8)));
     }
 
@@ -45,5 +45,18 @@ class InstrumentCatalogTest {
         assertThat(catalog.search("sbin")).extracting(Instrument::symbol)
                 .containsExactly("SBIN-EQ", "SBIN", "PSBINFRA-EQ");
         assertThat(catalog.search("  ")).isEmpty();
+    }
+
+    @Test
+    void loadsFallbackFileWhenGiven(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        var file = dir.resolve("scrip.json");
+        java.nio.file.Files.writeString(file, MASTER);
+        var fromFile = new InstrumentCatalog(JsonMapper.builder().build(), "unused", file.toString());
+        fromFile.loadFallbackFile();
+        assertThat(fromFile.find("NSE", "3045")).isPresent();
+
+        var missing = new InstrumentCatalog(JsonMapper.builder().build(), "unused", dir.resolve("nope.json").toString());
+        missing.loadFallbackFile();
+        assertThat(missing.isLoaded()).isFalse();
     }
 }

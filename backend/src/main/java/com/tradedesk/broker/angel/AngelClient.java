@@ -2,11 +2,13 @@ package com.tradedesk.broker.angel;
 
 import com.tradedesk.broker.BrokerException;
 import com.tradedesk.broker.SessionExpiredException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -29,7 +31,11 @@ public class AngelClient {
     public AngelClient(RestClient.Builder builder, AngelProperties props, JsonMapper json) {
         this.props = props;
         this.json = json;
-        this.http = builder.baseUrl(props.baseUrl()).defaultHeaders(h -> {
+        var timeouts = new SimpleClientHttpRequestFactory();
+        // fail fast when Angel is slow or unreachable instead of tying up a request thread
+        timeouts.setConnectTimeout(Duration.ofSeconds(5));
+        timeouts.setReadTimeout(Duration.ofSeconds(15));
+        this.http = builder.requestFactory(timeouts).baseUrl(props.baseUrl()).defaultHeaders(h -> {
             h.setContentType(MediaType.APPLICATION_JSON);
             h.setAccept(List.of(MediaType.APPLICATION_JSON));
             h.set("X-UserType", "USER");

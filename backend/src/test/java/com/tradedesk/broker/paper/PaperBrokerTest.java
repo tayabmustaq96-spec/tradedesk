@@ -29,7 +29,7 @@ class PaperBrokerTest {
     void setUp() {
         prices = new PriceSimulator(new Random(1));
         prices.setPrice(SBIN, new BigDecimal("800.00"));
-        broker = new PaperBroker(prices, new InstrumentCatalog(tools.jackson.databind.json.JsonMapper.builder().build(), "unused"), new AppProperties(false, new BigDecimal("100000"), false, ""));
+        broker = new PaperBroker(prices, new InstrumentCatalog(tools.jackson.databind.json.JsonMapper.builder().build(), "unused", ""), new AppProperties(false, new BigDecimal("100000"), false, ""));
     }
 
     OrderRequest order(Side side, OrderType type, ProductType product, long qty, String price, String trigger) {

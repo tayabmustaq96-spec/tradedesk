@@ -70,6 +70,8 @@ nano /opt/tradedesk/backend/.env    # ANGEL_API_KEY, ALLOWED_CLIENT_CODES
 bash /opt/tradedesk/deploy/deploy.sh # also the command for every later update
 ```
 
+Angel One blocks some cloud IPs (DigitalOcean's, for one): from such a server live mode cannot reach Angel, and the stock list cannot be downloaded. Run `deploy/upload-stock-list.sh root@<server-ip>` from your own machine to copy the list over (re-run it now and then to pick up new listings); use live mode locally, or host on a provider Angel allows.
+
 On a public server always set `ALLOWED_CLIENT_CODES`, so only your client code can log in live with your API key. Paper mode stays open to everyone as a demo.
 
 ## Tests
