@@ -1,0 +1,56 @@
+# Production: everything on one server. Settings come from .env (SITE_ADDRESS, DB_PASSWORD)
+# and backend/.env (Angel key, ALLOWED_CLIENT_CODES, LIVE_ORDERS_ENABLED). Only Caddy is exposed.
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: tradedesk
+      POSTGRES_USER: tradedesk
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tradedesk"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Save to disk so logins survive a restart
+    command: ["redis-server", "--save", "60", "1"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: backend/.env
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: redis
+      COOKIE_SECURE: "true"
+    mem_limit: 768m
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    volumes: [caddy_data:/data, caddy_config:/config]
+    depends_on: [backend]
+
+volumes:
+  pgdata:
+  redisdata:
+  caddy_data:
+  caddy_config:

@@ -55,6 +55,10 @@ public class AuthController {
             if (r.pin() == null || !r.pin().matches("\\d{4,6}")) throw new IllegalArgumentException("PIN must be 4 to 6 digits");
             if (r.totp() == null || !r.totp().matches("\\d{6}")) throw new IllegalArgumentException("TOTP must be 6 digits");
             String code = r.clientCode().trim().toUpperCase();
+            if (!props.mayLogInLive(code)) {
+                log.warn("live login refused for client code not in ALLOWED_CLIENT_CODES");
+                throw new BrokerException("Live login is not enabled for this client code on this server. Try paper trading.");
+            }
             JsonNode t = angel.login(code, r.pin(), r.totp());
             String jwt = t.path("jwtToken").asString("");
             if (jwt.isEmpty()) throw new BrokerException("Angel One login returned no token");

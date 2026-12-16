@@ -59,6 +59,19 @@ Open http://localhost:5173 and pick **Paper trading** to try it right away.
 
 `backend/.env` is git-ignored. Never commit it.
 
+## Deploy (one server, Docker)
+
+`docker-compose.prod.yml` runs Postgres, Redis, the backend and Caddy (static frontend + `/api` proxy + automatic HTTPS) on one machine; only ports 80/443 are open.
+
+```bash
+# on a fresh Ubuntu 24.04 server, as root
+curl -fsSL https://raw.githubusercontent.com/tayabmustaq96-spec/tradedesk/main/deploy/setup-server.sh | bash -s <site-address> <server-ip>
+nano /opt/tradedesk/backend/.env    # ANGEL_API_KEY, ALLOWED_CLIENT_CODES
+bash /opt/tradedesk/deploy/deploy.sh # also the command for every later update
+```
+
+On a public server always set `ALLOWED_CLIENT_CODES`, so only your client code can log in live with your API key. Paper mode stays open to everyone as a demo.
+
 ## Tests
 
 ```bash

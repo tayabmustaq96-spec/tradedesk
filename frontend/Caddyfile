@@ -1,0 +1,23 @@
+# SITE_ADDRESS is a domain name; Caddy gets and renews its HTTPS certificate automatically.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Only /api reaches Spring Boot; /actuator and everything else stay internal
+	handle /api/* {
+		reverse_proxy backend:8080
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		-Server
+	}
+}
