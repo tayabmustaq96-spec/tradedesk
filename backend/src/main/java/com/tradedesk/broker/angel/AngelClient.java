@@ -6,11 +6,13 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.NullNode;
 
 /** Thin HTTP layer over Angel One SmartAPI: adds headers, unwraps {status, message, errorcode, data}. */
@@ -22,9 +24,11 @@ public class AngelClient {
 
     private final RestClient http;
     private final AngelProperties props;
+    private final JsonMapper json;
 
-    public AngelClient(RestClient.Builder builder, AngelProperties props) {
+    public AngelClient(RestClient.Builder builder, AngelProperties props, JsonMapper json) {
         this.props = props;
+        this.json = json;
         this.http = builder.baseUrl(props.baseUrl()).defaultHeaders(h -> {
             h.setContentType(MediaType.APPLICATION_JSON);
             h.setAccept(List.of(MediaType.APPLICATION_JSON));
@@ -40,22 +44,35 @@ public class AngelClient {
     /** Returns the "data" field; NullNode when Angel sends none (e.g. an empty order book). */
     public JsonNode post(String path, Object body, String jwt) {
         requireApiKey();
-        try {
-            var req = http.post().uri(path).body(body);
-            if (jwt != null) req = req.header("Authorization", "Bearer " + jwt);
-            return unwrap(req.retrieve().onStatus(HttpStatusCode::isError, (q, r) -> {}).body(JsonNode.class));
-        } catch (RestClientException | JacksonException e) {
-            throw new BrokerException("Angel One is unreachable or sent an unreadable reply: " + e.getMessage());
-        }
+        var req = http.post().uri(path).body(body);
+        if (jwt != null) req = req.header("Authorization", "Bearer " + jwt);
+        return send(req);
     }
 
     public JsonNode get(String path, String jwt) {
         requireApiKey();
+        return send(http.get().uri(path).header("Authorization", "Bearer " + jwt));
+    }
+
+    /** Reads the body as text: Angel sometimes labels JSON as application/octet-stream, or answers in plain text. */
+    private JsonNode send(RestClient.RequestHeadersSpec<?> req) {
         try {
-            return unwrap(http.get().uri(path).header("Authorization", "Bearer " + jwt).retrieve()
-                    .onStatus(HttpStatusCode::isError, (q, r) -> {}).body(JsonNode.class));
-        } catch (RestClientException | JacksonException e) {
-            throw new BrokerException("Angel One is unreachable or sent an unreadable reply: " + e.getMessage());
+            ResponseEntity<String> res = req.retrieve().onStatus(HttpStatusCode::isError, (q, r) -> {})
+                    .toEntity(String.class);
+            return unwrap(parse(json, res.getStatusCode().value(), res.getBody()));
+        } catch (RestClientException e) {
+            throw new BrokerException("Angel One is unreachable: " + e.getMessage());
+        }
+    }
+
+    static JsonNode parse(JsonMapper json, int status, String raw) {
+        if (raw == null || raw.isBlank()) throw new BrokerException("Empty reply from Angel One (HTTP " + status + ")");
+        try {
+            return json.readTree(raw);
+        } catch (JacksonException e) {
+            String text = raw.strip().replaceAll("\\s+", " ");
+            throw new BrokerException("Angel One (HTTP " + status + "): "
+                    + (text.length() > 200 ? text.substring(0, 200) + "…" : text));
         }
     }
 

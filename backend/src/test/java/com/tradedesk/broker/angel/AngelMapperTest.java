@@ -56,4 +56,13 @@ class AngelMapperTest {
         assertThatThrownBy(() -> AngelClient.unwrap(parse("{\"status\":false,\"message\":\"Invalid Token\",\"errorcode\":\"AG8001\"}")))
                 .isInstanceOf(SessionExpiredException.class);
     }
+
+    @Test
+    void parseAcceptsJsonWhateverTheLabelAndShowsPlainTextErrors() {
+        assertThat(AngelClient.parse(json, 200, "{\"status\":true,\"data\":[]}").path("status").asBoolean()).isTrue();
+        assertThatThrownBy(() -> AngelClient.parse(json, 403, "Access denied because of exceeding access rate"))
+                .isInstanceOf(BrokerException.class)
+                .hasMessage("Angel One (HTTP 403): Access denied because of exceeding access rate");
+        assertThatThrownBy(() -> AngelClient.parse(json, 502, "")).hasMessageContaining("Empty reply");
+    }
 }

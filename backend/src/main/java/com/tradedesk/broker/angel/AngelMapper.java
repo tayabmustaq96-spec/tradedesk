@@ -96,8 +96,11 @@ final class AngelMapper {
     /** Angel candle row: [ "2024-01-05T09:15:00+05:30", open, high, low, close, volume ]. */
     static Candle candle(JsonNode row) {
         long t = OffsetDateTime.parse(row.get(0).asString()).toEpochSecond();
-        return new Candle(t, row.get(1).decimalValue(), row.get(2).decimalValue(), row.get(3).decimalValue(),
-                row.get(4).decimalValue(), row.get(5).asLong());
+        return new Candle(t, num(row.get(1)), num(row.get(2)), num(row.get(3)), num(row.get(4)), num(row.get(5)).longValue());
+    }
+
+    private static BigDecimal num(JsonNode v) {
+        return v.isNumber() ? v.decimalValue() : new BigDecimal(v.asString().trim());
     }
 
     static Instrument instrument(JsonNode d) {
